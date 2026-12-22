@@ -61,7 +61,7 @@ function Water({ level }: { level: { y: number } }) {
   return (
     <mesh ref={ref} rotation-x={-Math.PI / 2}>
       <planeGeometry args={[40, 40, 1, 1]} />
-      <meshPhysicalMaterial ref={mat} color="#2f8cff" transparent opacity={0.62} roughness={0.15} metalness={0.1}
+      <meshPhysicalMaterial ref={mat} color="#2b8a9a" transparent opacity={0.62} roughness={0.15} metalness={0.1}
         transmission={0.2} clearcoat={1} />
     </mesh>
   );
@@ -73,18 +73,18 @@ function ScanRing() {
     if (!ref.current) return;
     const t = (clock.elapsedTime * 0.25) % 1;
     ref.current.scale.setScalar(1 + t * 18);
-    (ref.current.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - t);
+    (ref.current.material as THREE.MeshBasicMaterial).opacity = 0.25 * (1 - t);
   });
   return (
     <mesh ref={ref} rotation-x={-Math.PI / 2} position={[0, 2.2, 0]}>
       <ringGeometry args={[0.95, 1, 96]} />
-      <meshBasicMaterial color="#7cf3ff" transparent opacity={0.5} side={THREE.DoubleSide} />
+      <meshBasicMaterial color="#ffffff" transparent opacity={0.25} side={THREE.DoubleSide} />
     </mesh>
   );
 }
 
 function Pins() {
-  const pins = useMemo(() => [[-6, -3, "#ff3b30"], [3, 2.5, "#ff9f0a"], [9, -1, "#ffd60a"], [-11, 4, "#64d2ff"]] as const, []);
+  const pins = useMemo(() => [[-6, -3, "#ef4b3f"], [3, 2.5, "#f59a2f"], [9, -1, "#e9c23d"], [-11, 4, "#3ecf8e"]] as const, []);
   const group = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
     group.current?.children.forEach((c, i) => { c.position.y = 3 + Math.sin(clock.elapsedTime * 1.6 + i) * 0.25; });
@@ -94,7 +94,7 @@ function Pins() {
       {pins.map(([x, z, color], i) => (
         <mesh key={i} position={[x, 3, z]}>
           <octahedronGeometry args={[0.35]} />
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.6} />
+          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.9} />
         </mesh>
       ))}
     </group>
@@ -111,15 +111,15 @@ export default function FloodScene({ className }: { className?: string }) {
   return (
     <div className={className}>
       <Canvas camera={{ position: [18, 14, 22], fov: 42 }} dpr={[1, 1.75]} gl={{ antialias: true, alpha: true }}>
-        <fog attach="fog" args={["#050b16", 28, 70]} />
+        <fog attach="fog" args={["#15181b", 30, 72]} />
         <ambientLight intensity={0.35} />
-        <directionalLight position={[10, 18, 6]} intensity={1.6} color="#dfe9ff" />
-        <pointLight position={[-12, 6, -8]} intensity={40} color="#3a7bff" />
+        <directionalLight position={[10, 18, 6]} intensity={1.6} color="#fff6e8" />
+        <pointLight position={[-12, 6, -8]} intensity={22} color="#e9b85a" />
         <Terrain />
         <Water level={level} />
         <ScanRing />
         <Pins />
-        <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={0.5} maxPolarAngle={1.2} minPolarAngle={0.6} />
+        <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={0.35} maxPolarAngle={1.2} minPolarAngle={0.6} />
       </Canvas>
     </div>
   );

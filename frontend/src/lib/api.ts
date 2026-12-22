@@ -1,4 +1,4 @@
-export const API = process.env.NEXT_PUBLIC_API_BASE ?? "http://127.0.0.1:5001/api";
+export const API = process.env.NEXT_PUBLIC_API_BASE ?? "http://127.0.0.1:5000/api";
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`${API}${path}`, {
@@ -56,6 +56,7 @@ export type Run = {
   usage?: Record<string, { input: number; output: number; calls: number }>;
   hazard?: {
     sensor?: string;
+    pixels?: number;
     valid_fraction?: number;
     new_water_m2?: number;
     persistent_water_m2?: number;
@@ -66,7 +67,7 @@ export type Run = {
     overlays?: Record<string, Overlay>;
     note?: string;
   };
-  exposure?: { pop_exposed_total_est?: number; note?: string; population_meta?: { source: string } };
+  exposure?: { pop_exposed_total_est?: number; note?: string; population_meta?: { source: string; aoi_population_estimate?: number } };
 };
 
 export type Ranking = {

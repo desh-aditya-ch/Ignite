@@ -11,9 +11,9 @@
       "cwd": "C:/iginitee/backend",
       "env": {
         "PYTHONIOENCODING": "utf-8",
-        "PORT": "5001"
+        "PORT": "5000"
       },
-      "port": 5001,
+      "port": 5000,
       "autoPort": false
     },
     {
@@ -21,10 +21,13 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": [
         "run",
-        "dev"
+        "dev",
+        "--",
+        "-p",
+        "3000"
       ],
       "cwd": "C:/iginitee/frontend",
-      "port": 3001,
+      "port": 3000,
       "autoPort": false
     }
   ]

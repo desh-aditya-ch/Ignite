@@ -1,141 +1,223 @@
 "use client";
 
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { ArrowRight, Database, FileSearch, Map, Phone, Radar, Scale, ShieldCheck, Users } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import AnimatedContent from "@/components/AnimatedContent";
-import Aurora from "@/components/Aurora";
-import BlurText from "@/components/BlurText";
-import ClickSpark from "@/components/ClickSpark";
-import FadeContent from "@/components/FadeContent";
-import GradientText from "@/components/GradientText";
-import Noise from "@/components/Noise";
-import RotatingText from "@/components/RotatingText";
-import ShinyText from "@/components/ShinyText";
-import SplitText from "@/components/SplitText";
-import SpotlightCard from "@/components/SpotlightCard";
-import StarBorder from "@/components/StarBorder";
+import { Backdrop, SiteFooter } from "@/components/terraguard/shell";
+import { Dot, Logo, Panel, Tag, useEntrance } from "@/components/terraguard/ui";
 import { api, type Health, type Scenario } from "@/lib/api";
+
+gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 const FloodScene = dynamic(() => import("@/components/terraguard/FloodScene"), { ssr: false });
 
-const AGENTS = [
-  ["Orchestrator", "Plans the run, delegates to specialists, enforces order and completeness."],
-  ["Hazard Mapping", "Checks optical cloud cover, picks a Sentinel-1 radar pair, maps candidate new water on a 20 m grid."],
-  ["Exposure", "Overlays WorldPop 2024 population and OpenStreetMap health, school and major-road features."],
-  ["Report Intelligence", "Extracts structured claims from reports and PDFs, verifies quotes and numbers, geolocates with OSM."],
-  ["Fusion & Ranking", "Deterministic 0.25F + 0.30P + 0.30I + 0.15X scoring with intervals for unknowns, conflicts and silent zones."],
-  ["Verification", "Drafts neutral questions for conflict, silent and life-safety zones. Calls need operator approval."],
-  ["Evaluation", "Spearman / top-k against references when they exist, and image-only vs multimodal ablation."],
-  ["Briefing", "Writes the operator brief from tool data and translates it to Telugu with Sarvam."],
+const AGENTS: [string, string, React.ReactNode][] = [
+  ["Orchestrator", "Plans the run, hands work to each specialist in order and checks that every step finished.", <ShieldCheck key="o" size={17} />],
+  ["Hazard mapping", "Picks a Sentinel-1 radar pair and maps candidate new water on a 20 m grid by backscatter change.", <Radar key="h" size={17} />],
+  ["Exposure", "Overlays WorldPop 2024 population and OpenStreetMap health sites, schools and major roads.", <Users key="e" size={17} />],
+  ["Report intelligence", "Extracts claims from field reports, checks every quote against the source and geolocates places.", <FileSearch key="r" size={17} />],
+  ["Fusion and ranking", "Scores each zone with a fixed formula. Unknown inputs widen the score into an interval.", <Scale key="f" size={17} />],
+  ["Verification", "Writes neutral questions for conflicting, silent and life-safety zones. Calls wait for an operator.", <Phone key="v" size={17} />],
+  ["Evaluation", "Compares the ranking with an independent reference when one exists, and runs an image-only ablation.", <Database key="ev" size={17} />],
+  ["Briefing", "Writes the operator brief from tool results and translates it into Telugu.", <Map key="b" size={17} />],
+];
+
+const INDICATORS: [string, string, string, string][] = [
+  ["F", "0.25", "Flood", "Share of the zone's valid area that is candidate new water in the radar change map."],
+  ["P", "0.30", "People", "Estimated people on candidate water from WorldPop 2024, scaled 0 to 100."],
+  ["I", "0.30", "Incidents", "Urgency of report claims in the zone: 100 for trapped people or medical need, 60 for blocked access or supplies, 20 for observed flooding."],
+  ["X", "0.15", "Access", "Disruption to health sites, schools and major roads in or next to the water, or reported blocked access."],
 ];
 
 export default function Home() {
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [health, setHealth] = useState<Health | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const scope = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    api<Scenario[]>("/scenarios").then(setScenarios).catch((e) => setErr(String(e.message ?? e)));
-    api<Health>("/health").then(setHealth).catch(() => {});
+    Promise.all([
+      api<Scenario[]>("/scenarios").then(setScenarios).catch((e) => setErr(String(e.message ?? e))),
+      api<Health>("/health").then(setHealth).catch(() => {}),
+    ]).finally(() => setReady(true));
   }, []);
 
+  useEntrance(scope, ready);
+  useGSAP(() => {
+    if (!ready) return;
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach((el) => {
+        gsap.from(el.children, {
+          opacity: 0, y: 12, filter: "blur(6px)", duration: 0.6, stagger: 0.05, ease: "power3.out",
+          scrollTrigger: { trigger: el, start: "top 85%", once: true },
+        });
+      });
+    });
+  }, { scope, dependencies: [ready] });
+
   return (
-    <ClickSpark sparkColor={["#7cf3ff", "#2f8cff"]} sparkCount={10} className="min-h-screen">
-      <main className="relative min-h-screen overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 opacity-60">
-          <Aurora colorStops={["#0b3d91", "#13c2c2", "#2f8cff"]} amplitude={1.1} blend={0.5} speed={0.6} />
-        </div>
-        <Noise opacity={0.05} fixed />
+    <div className="relative min-h-screen overflow-x-hidden">
+      <Backdrop />
+      <div ref={scope} className="relative mx-auto max-w-[1520px] px-3 py-6 md:px-8 md:py-10">
+        <div data-a="frame" className="overflow-hidden rounded-[28px] border border-white/[0.06] bg-[var(--tg-frame)] shadow-[0_40px_120px_rgba(0,0,0,0.45)]">
+          <header className="flex items-center justify-between gap-3 px-5 pt-5 md:px-7">
+            <div className="flex items-center gap-3">
+              <Logo size={40} />
+              <span className="text-[15px] text-[var(--tg-text)]">TerraGuard</span>
+            </div>
+            <nav className="hidden items-center gap-1.5 md:flex">
+              {[["#scenarios", "Scenarios"], ["#agents", "Agents"], ["#scoring", "Scoring"], ["#data", "Data"]].map(([h, l]) => (
+                <a key={h} href={h} className="h-9 rounded-lg bg-[var(--tg-raised)] px-3.5 text-[13px] leading-9 text-[var(--tg-muted)] transition-colors hover:text-white">{l}</a>
+              ))}
+            </nav>
+            <Link href="/console?scenario=vijayawada_2024" className="inline-flex h-9 items-center gap-2 rounded-lg bg-white px-3.5 text-[13px] font-medium text-[#111] hover:bg-white/90">
+              Open console <ArrowRight size={14} />
+            </Link>
+          </header>
 
-        <section className="relative z-10 mx-auto grid max-w-7xl gap-6 px-6 pt-16 lg:grid-cols-[1.05fr_1fr] lg:items-center">
-          <div>
-            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/5 px-3 py-1 text-xs text-cyan-200">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-300" />
-              <ShinyText text="IGNITE 2026 · PS4 · multi-agent flood decision support" speed={3} />
-            </div>
-            <SplitText text="TerraGuard AI" tag="h1" className="text-6xl font-semibold tracking-tight md:text-7xl"
-              splitType="chars" delay={40} textAlign="left" />
-            <div className="mt-4 flex flex-wrap items-baseline gap-2 text-2xl text-slate-300 md:text-3xl">
-              <span>Agents that</span>
-              <RotatingText texts={["map flood water", "count who is exposed", "read field reports", "rank zones transparently", "ask before calling"]}
-                rotationInterval={2600} highlight highlightColor="#13c2c2" />
-            </div>
-            <BlurText className="mt-6 max-w-xl text-base leading-relaxed text-slate-400" animateBy="words" delay={25}
-              text="Satellite radar, population, infrastructure and incident reports fused into two human worklists: where to review a response now, and where to verify first. Every number comes from a tool, every score shows its interval, and every outbound action waits for an operator." />
-            <div className="mt-8 flex flex-wrap gap-4">
-              <Link href="/console?scenario=vijayawada_2024">
-                <StarBorder color="#7cf3ff" className="cursor-pointer" duration={5}>
-                  <span className="px-2 text-sm font-medium">Open Vijayawada 2024 (real data)</span>
-                </StarBorder>
-              </Link>
-              <Link href="/console?scenario=vizag_demo"
-                className="rounded-2xl border border-white/15 px-5 py-3 text-sm text-slate-300 transition hover:border-cyan-300/40 hover:text-white">
-                Synthetic Vizag demo
-              </Link>
-            </div>
-            <div className="mt-6 text-xs text-slate-500">
-              {health ? (
-                <>Backend online · LLM {health.provider}/{health.model} · MongoDB {health.mongo ? "ok" : "down"} · live calls/messages{" "}
-                  {health.live_actions_enabled ? "ENABLED" : "disabled"}</>
-              ) : err ? <span className="text-rose-400">Backend unreachable: {err}</span> : "Connecting to backend…"}
-            </div>
-          </div>
-          <FloodScene className="h-[460px] w-full md:h-[560px]" />
-        </section>
-
-        <section className="relative z-10 mx-auto max-w-7xl px-6 pb-10">
-          <FadeContent blur duration={900}>
-            <h2 className="mb-1 text-sm uppercase tracking-[0.25em] text-cyan-300/80">Scenarios</h2>
-          </FadeContent>
-          <div className="grid gap-5 md:grid-cols-2">
-            {scenarios.map((s, i) => (
-              <AnimatedContent key={s.scenario_id} distance={40} delay={i * 0.1}>
-                <Link href={`/console?scenario=${s.scenario_id}`}>
-                  <SpotlightCard className="h-full rounded-2xl p-6" spotlightColor={s.synthetic ? "rgba(255,159,10,0.25)" : "rgba(124,243,255,0.25)"}>
-                    <div className="mb-2 flex items-center gap-2 text-xs">
-                      <span className={`rounded-full px-2 py-0.5 ${s.synthetic ? "bg-amber-400/15 text-amber-300" : "bg-cyan-400/15 text-cyan-200"}`}>
-                        {s.synthetic ? "SYNTHETIC" : "REAL DATA"}
-                      </span>
-                      <span className="text-slate-500">event {s.event_date}</span>
-                    </div>
-                    <h3 className="text-xl font-semibold">{s.name}</h3>
-                    <p className="mt-2 text-sm text-slate-400">{s.event_summary}</p>
-                    <p className="mt-4 text-xs text-slate-500">
-                      {s.latest_run ? `Latest run ${s.latest_run.run_id} · ${s.latest_run.status}` : "No runs yet"}
-                    </p>
-                  </SpotlightCard>
+          {/* Hero */}
+          <section className="grid items-center gap-6 px-5 pb-4 pt-10 md:px-7 lg:grid-cols-[1fr_1.1fr] lg:pt-6">
+            <div className="lg:pl-14">
+              <div data-a="rise">
+                <h1 className="text-[44px] font-light leading-[1.06] tracking-tight text-[var(--tg-text)] md:text-[60px]">Which flooded zones</h1>
+                <div className="text-[44px] font-light leading-[1.06] tracking-tight text-[var(--tg-faint)] md:text-[60px]">need help first</div>
+              </div>
+              <p data-a="rise" className="mt-6 max-w-[520px] text-[15px] leading-relaxed text-[var(--tg-muted)]">
+                TerraGuard ranks the zones of a flooded district using Sentinel-1 radar, WorldPop population, OpenStreetMap facilities and field reports.
+                It splits them into zones to send help to now and zones to verify first, and every score shows the evidence behind it.
+              </p>
+              <div data-a="rise" className="mt-8 flex flex-wrap gap-2.5">
+                <Link href="/console?scenario=vijayawada_2024" className="inline-flex h-11 items-center gap-2 rounded-lg bg-white px-5 text-sm font-medium text-[#111] hover:bg-white/90">
+                  Open Vijayawada 2024 <ArrowRight size={15} />
                 </Link>
-              </AnimatedContent>
-            ))}
-          </div>
-        </section>
+                <Link href="/console?scenario=vizag_demo" className="inline-flex h-11 items-center rounded-lg border border-[var(--tg-line)] bg-[var(--tg-raised)] px-5 text-sm text-[var(--tg-text)] hover:border-white/20">
+                  Synthetic Vizag test case
+                </Link>
+              </div>
+              <div data-a="rise" className="mt-6 text-xs text-[var(--tg-faint)]">
+                {health ? (
+                  <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <Dot color="var(--tg-green)">Backend online</Dot>
+                    <span>Model {health.model}</span>
+                    <span>Database {health.mongo ? "connected" : "down"}</span>
+                    <span>Live calls {health.live_actions_enabled ? "on" : "off"}</span>
+                  </span>
+                ) : err ? <Dot color="var(--tg-red)">Backend unreachable: {err}</Dot> : "Connecting to the backend"}
+              </div>
+            </div>
+            <div data-a="map" className="relative">
+              <FloodScene className="h-[380px] w-full md:h-[540px]" />
+              <span className="absolute bottom-3 right-4 text-[11px] text-[var(--tg-faint)]">Illustration, not elevation data</span>
+            </div>
+          </section>
 
-        <section className="relative z-10 mx-auto max-w-7xl px-6 pb-24">
-          <FadeContent blur duration={900}>
-            <h2 className="mb-6 text-3xl font-semibold">
-              <GradientText colors={["#7cf3ff", "#2f8cff", "#13c2c2"]} animationSpeed={6}>One orchestrator, seven specialists</GradientText>
-            </h2>
-          </FadeContent>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {AGENTS.map(([name, desc], i) => (
-              <AnimatedContent key={name} distance={30} delay={i * 0.06}>
-                <div className="tg-glass h-full rounded-xl p-4">
-                  <div className="mb-1 text-xs text-cyan-300/70">{i === 0 ? "coordinator" : `agent ${i}`}</div>
-                  <div className="font-medium">{name}</div>
-                  <p className="mt-1 text-sm text-slate-400">{desc}</p>
+          {/* Scenarios */}
+          <section id="scenarios" className="border-t border-[var(--tg-line)] bg-black/[0.12] px-5 py-10 md:px-7">
+            <div className="lg:pl-14">
+              <h2 className="text-[26px] font-light text-[var(--tg-text)]">Scenarios</h2>
+              <p className="mt-1 text-[13px] text-[var(--tg-faint)]">One real event with downloaded satellite data, and one synthetic test case with known answers.</p>
+              <div data-reveal className="mt-6 grid gap-3 md:grid-cols-2">
+                {scenarios.length === 0 && <p className="text-[13px] text-[var(--tg-faint)]">{err ? "Scenarios load when the backend is running." : "Loading scenarios"}</p>}
+                {scenarios.map((s) => (
+                  <Link key={s.scenario_id} href={`/console?scenario=${s.scenario_id}`} className="group">
+                    <Panel className="h-full bg-[var(--tg-raised)] p-6 transition-colors group-hover:border-white/15">
+                      <div className="flex items-center justify-between gap-2">
+                        <Tag color={s.synthetic ? "var(--tg-orange)" : "var(--tg-green)"}>{s.synthetic ? "Synthetic" : "Real data"}</Tag>
+                        <span className="text-xs text-[var(--tg-faint)] tg-num">Event {s.event_date}</span>
+                      </div>
+                      <h3 className="mt-4 text-[19px] font-normal text-[var(--tg-text)]">{s.name.replace(/\s+-\s+/, ", ")}</h3>
+                      <p className="mt-2 text-[13px] leading-relaxed text-[var(--tg-muted)]">{s.event_summary.replace(/\s*\u2014\s*/g, ", ")}</p>
+                      <div className="mt-5 flex items-center justify-between text-xs text-[var(--tg-faint)]">
+                        <span>{s.latest_run ? `Latest run ${s.latest_run.run_id}, ${s.latest_run.status}` : "No runs yet"}</span>
+                        <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
+                      </div>
+                    </Panel>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Agents */}
+          <section id="agents" className="border-t border-[var(--tg-line)] px-5 py-10 md:px-7">
+            <div className="lg:pl-14">
+              <h2 className="text-[26px] font-light text-[var(--tg-text)]">One orchestrator, seven specialists</h2>
+              <p className="mt-1 max-w-2xl text-[13px] text-[var(--tg-faint)]">Each agent works only through tools that return measured data. Its text is checked against those results before it is saved.</p>
+              <div data-reveal className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {AGENTS.map(([name, desc, icon], i) => (
+                  <div key={name} className="rounded-2xl bg-[var(--tg-raised)] p-5">
+                    <div className="flex items-center justify-between">
+                      <span className="grid h-9 w-9 place-items-center rounded-lg bg-white/[0.06] text-[var(--tg-muted)]">{icon}</span>
+                      <span className="text-[11px] text-[var(--tg-faint)] tg-num">{String(i).padStart(2, "0")}</span>
+                    </div>
+                    <div className="mt-4 text-[15px] text-[var(--tg-text)]">{name}</div>
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--tg-muted)]">{desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Scoring */}
+          <section id="scoring" className="border-t border-[var(--tg-line)] bg-black/[0.12] px-5 py-10 md:px-7">
+            <div className="grid gap-8 lg:grid-cols-[1fr_1.4fr] lg:pl-14">
+              <div>
+                <h2 className="text-[26px] font-light text-[var(--tg-text)]">A score you can audit</h2>
+                <p className="mt-3 max-w-md text-[13px] leading-relaxed text-[var(--tg-muted)]">
+                  Ranking is deterministic. Language models extract claims and write text, but the score itself comes from a fixed formula. When an indicator is unknown,
+                  the score becomes a range from 0 to 100 for that input, so a missing report never reads as a safe zone.
+                </p>
+                <div className="mt-6 rounded-2xl bg-[var(--tg-raised)] p-5 font-mono text-[15px] text-[var(--tg-text)] tg-num">
+                  score = 0.25F + 0.30P + 0.30I + 0.15X
                 </div>
-              </AnimatedContent>
-            ))}
-          </div>
-          <p className="mt-8 max-w-3xl text-xs leading-relaxed text-slate-500">
-            The 3D valley above is an illustration, not elevation data. Decision support only: the system never dispatches resources or
-            contacts anyone without an operator&apos;s explicit approval. Data: Copernicus Sentinel-1/-2 (Microsoft Planetary Computer,
-            Earth Search), WorldPop 2024 (R2025A), © OpenStreetMap contributors (ODbL), MHA situation report 08-09-2024.
-          </p>
-        </section>
-      </main>
-    </ClickSpark>
+              </div>
+              <div data-reveal className="grid gap-3 sm:grid-cols-2">
+                {INDICATORS.map(([k, w, name, desc]) => (
+                  <div key={k} className="rounded-2xl bg-[var(--tg-raised)] p-5">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-[32px] font-light leading-none text-[var(--tg-text)]">{k}</span>
+                      <span className="text-xs text-[var(--tg-faint)] tg-num">weight {w}</span>
+                    </div>
+                    <div className="mt-3 text-[15px] text-[var(--tg-text)]">{name}</div>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[var(--tg-muted)]">{desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Data */}
+          <section id="data" className="border-t border-[var(--tg-line)] px-5 py-10 md:px-7">
+            <div className="lg:pl-14">
+              <h2 className="text-[26px] font-light text-[var(--tg-text)]">Data sources</h2>
+              <div data-reveal className="mt-6 grid gap-x-10 gap-y-4 text-[13px] md:grid-cols-2">
+                {[
+                  ["Copernicus Sentinel-1 RTC", "Radar backscatter before and after the event, from Microsoft Planetary Computer."],
+                  ["WorldPop 2024 (R2025A)", "Constrained population estimates on a 1 km grid for India."],
+                  ["OpenStreetMap", "Health facilities, schools and major roads, fetched through Overpass. © OpenStreetMap contributors, ODbL."],
+                  ["Field reports", "Situation reports and messages pasted by operators. Treated as untrusted text and quote-checked."],
+                ].map(([t, d]) => (
+                  <div key={t} className="border-t border-[var(--tg-line)] pt-4">
+                    <div className="text-[var(--tg-text)]">{t}</div>
+                    <p className="mt-1 text-[var(--tg-muted)]">{d}</p>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-8 max-w-3xl text-xs leading-relaxed text-[var(--tg-faint)]">
+                TerraGuard supports decisions and never makes them. It does not dispatch resources, and it does not call or message anyone until an operator approves that action.
+              </p>
+            </div>
+          </section>
+        </div>
+        <SiteFooter />
+      </div>
+    </div>
   );
 }

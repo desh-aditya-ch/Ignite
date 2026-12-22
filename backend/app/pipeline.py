@@ -165,9 +165,9 @@ def _png_overlay(run_id: str, name: str, arr: np.ndarray, grid: imagery.Grid, rg
 
 def _classes_rgba(c):
     out = np.zeros(c.shape + (4,), dtype="uint8")
-    out[c == 0] = [120, 120, 120, 110]   # unknown (grey)
-    out[c == 2] = [255, 59, 48, 200]     # new water candidate (red)
-    out[c == 3] = [10, 132, 255, 170]    # persistent water (blue)
+    out[c == 0] = [120, 120, 120, 90]    # unknown (grey)
+    out[c == 2] = [94, 234, 255, 230]    # new water candidate (cyan)
+    out[c == 3] = [37, 99, 235, 190]     # persistent water (deep blue)
     return out
 
 
