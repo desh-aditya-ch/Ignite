@@ -1,0 +1,41 @@
+{
+  "scenario_id": "vijayawada_2024",
+  "name": "Budameru & Krishna floods - Vijayawada, Andhra Pradesh",
+  "kind": "historical_real",
+  "synthetic": false,
+  "event_date": "2024-08-31",
+  "event_summary": "Heavy rain from 31 Aug 2024 led to Budameru canal breaches and record Krishna river flow; north-eastern Vijayawada colonies were submerged (MHA situation report, 8 Sep 2024).",
+  "bbox": [80.58, 16.48, 80.72, 16.58],
+  "zone_grid": {"cols": 5, "rows": 4},
+  "hazard": {
+    "sensor": "sentinel-1-rtc",
+    "search_range": "2024-08-01T00:00:00Z/2024-10-15T23:59:59Z",
+    "optical_search_range": "2024-08-01T00:00:00Z/2024-10-15T23:59:59Z",
+    "water_db": -16.0,
+    "drop_db": 3.0,
+    "notes": "Sentinel-2 had 0% cloud-free coverage over this AOI for every scene 1-26 Sep 2024 (measured 2026-12-23), so radar is required."
+  },
+  "scoring": {
+    "weights": {"F": 0.25, "P": 0.30, "I": 0.30, "X": 0.15},
+    "weight_version": "demo-v1",
+    "pop_norm": 1000,
+    "coverage_gate": 0.8,
+    "silent_f_threshold": 10,
+    "conflict_f_max": 5,
+    "response_score_min": 40,
+    "verification_score_min": 50,
+    "policy_note": "Weights, normalisation (P = 100 x exposed / 1,000) and thresholds are demo policy fixed before ranking; not validated emergency guidance."
+  },
+  "references": {
+    "pixel_reference": null,
+    "pixel_reference_note": "No independent flood polygons found: Copernicus EMS has no activation for this event (all 1,073 activations checked 2026-12-23).",
+    "reference_ranks": null
+  },
+  "reports_dir": "reports",
+  "limitations": [
+    "C-band SAR under-detects flooding in dense built-up areas (double-bounce); low F in urban zones is not evidence of dry streets.",
+    "WorldPop 2024 1 km is coarse for 3 km zones; exposure is a modelled estimate, not a headcount.",
+    "OSM features are mapped features, not complete inventories.",
+    "Prepared demo reports use real locality names but illustrative incident details."
+  ]
+}

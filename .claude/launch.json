@@ -1,0 +1,31 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "terraguard-api",
+      "runtimeExecutable": "C:/iginitee/backend/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "app.server"
+      ],
+      "cwd": "C:/iginitee/backend",
+      "env": {
+        "PYTHONIOENCODING": "utf-8",
+        "PORT": "5001"
+      },
+      "port": 5001,
+      "autoPort": false
+    },
+    {
+      "name": "terraguard-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "cwd": "C:/iginitee/frontend",
+      "port": 3001,
+      "autoPort": false
+    }
+  ]
+}

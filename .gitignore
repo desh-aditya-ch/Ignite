@@ -1,0 +1,19 @@
+# secrets
+.env
+.env.*
+!.env.example
+# python
+__pycache__/
+*.pyc
+.venv/
+backend/data/cache/
+# node
+node_modules/
+.next/
+out/
+# generated outputs
+backend/data/runs/
+backend/data/overlays/
+backend/data/uploads/
+*.log
+.claude/settings.local.json

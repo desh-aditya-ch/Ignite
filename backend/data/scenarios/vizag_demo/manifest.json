@@ -1,0 +1,43 @@
+{
+  "scenario_id": "vizag_demo",
+  "name": "Illustrative Vizag flood - four zones (SYNTHETIC)",
+  "kind": "synthetic_demo",
+  "synthetic": true,
+  "event_date": "2026-10-01",
+  "event_summary": "Fabricated four-zone scenario from the TerraGuard blueprint to demonstrate ranking logic, silent zones and verification. Not a real event; values are not Vizag data.",
+  "bbox": [83.26, 17.70, 83.34, 17.74],
+  "synthetic_zones": [
+    {"zone_id": "A", "label": "Zone A", "context": "residential", "pop_exposed_est": 5000,
+     "override_indicators": {"F": 80, "P": 100, "X": 80, "X_reason": "synthetic: severe mapped exposure/access"},
+     "bbox": [83.26, 17.72, 83.30, 17.74]},
+    {"zone_id": "B", "label": "Zone B", "context": "residential", "pop_exposed_est": 3000,
+     "override_indicators": {"F": 65, "P": 60, "X": 70, "X_reason": "synthetic: substantial mapped exposure/access"},
+     "bbox": [83.30, 17.72, 83.34, 17.74]},
+    {"zone_id": "C", "label": "Zone C", "context": "industrial area; worker occupancy unknown", "pop_exposed_est": 0,
+     "override_indicators": {"F": 95, "P": 0, "X": 80, "X_reason": "synthetic: industrial asset exposure"},
+     "bbox": [83.26, 17.70, 83.30, 17.72]},
+    {"zone_id": "D", "label": "Zone D", "context": "vacant land; occupancy not verified", "pop_exposed_est": 0,
+     "override_indicators": {"F": 90, "P": 0, "X": 0, "X_reason": "synthetic: documented no mapped assets"},
+     "bbox": [83.30, 17.70, 83.34, 17.72]}
+  ],
+  "hazard": {"sensor": "synthetic"},
+  "scoring": {
+    "weights": {"F": 0.25, "P": 0.30, "I": 0.30, "X": 0.15},
+    "weight_version": "demo-v1",
+    "pop_norm": 5000,
+    "coverage_gate": 0.8,
+    "silent_f_threshold": 70,
+    "conflict_f_max": 5,
+    "response_score_min": 40,
+    "verification_score_min": 50,
+    "policy_note": "Blueprint demo policy. P = min(100, 100 x exposed / 5,000)."
+  },
+  "references": {
+    "pixel_reference": null,
+    "pixel_reference_note": "Synthetic scenario: no imagery, so pixel metrics are not applicable.",
+    "reference_ranks": ["A", "B", "C", "D"],
+    "reference_ranks_note": "SYNTHETIC reference ranking from the blueprint (p.17); tests behaviour, not real-world effectiveness."
+  },
+  "reports_dir": "reports",
+  "limitations": ["Every value in this scenario is synthetic."]
+}
