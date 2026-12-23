@@ -86,3 +86,24 @@ out geom tags qt;"""
                                  "coords": [[p["lon"], p["lat"]] for p in e["geometry"]]})
     return {"places": places, "health": health, "schools": schools, "roads": roads,
             "source": data.get("_source", {})}
+
+
+def nearest_town(bbox_wgs84) -> str | None:
+    """Name of the city or town nearest the box centre (searching 0.1 deg around the box), for labelling an area."""
+    minlon, minlat, maxlon, maxlat = bbox_wgs84
+    pad = 0.1
+    bb = f"{minlat - pad},{minlon - pad},{maxlat + pad},{maxlon + pad}"
+    data = _query(f'[out:json][timeout:60];node["place"~"^(city|town)$"]["name"]({bb});out body qt;')
+    cx, cy = (minlon + maxlon) / 2, (minlat + maxlat) / 2
+    best = None
+    for el in data.get("elements", []):
+        t = el.get("tags", {})
+        name = t.get("name:en") or t.get("name")
+        if not name:
+            continue
+        inside = minlon <= el["lon"] <= maxlon and minlat <= el["lat"] <= maxlat
+        # A city inside the box wins over a town; otherwise the closest one to the centre.
+        key = (0 if inside and t.get("place") == "city" else 1, (el["lon"] - cx) ** 2 + (el["lat"] - cy) ** 2)
+        if best is None or key < best[0]:
+            best = (key, name)
+    return best[1] if best else None

@@ -144,7 +144,7 @@
   --tg-green: #3ecf8e;
   --tg-cyan: #5eeaff;
 }
-html, body { background: var(--tg-page); color: var(--tg-text); }
+html, body { background: var(--tg-frame); color: var(--tg-text); }
 body { font-family: var(--font-outfit), system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 .tg-num { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .tg-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
@@ -167,3 +167,18 @@ body { font-family: var(--font-outfit), system-ui, sans-serif; -webkit-font-smoo
 .tg-pin svg { width: 12px; height: 12px; }
 .tg-pin.sel { box-shadow: 0 0 0 2px #fff, 0 6px 18px rgba(0,0,0,0.45); }
 .tg-hillshade { mix-blend-mode: screen; }
+
+/* Zone danger label on the map */
+.tg-danger { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 64px; height: 40px;
+  border-radius: 10px; border: 1px solid var(--c); background: rgba(13, 16, 18, 0.78); backdrop-filter: blur(6px); cursor: pointer; }
+.tg-danger b { color: var(--c); font-size: 16px; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tg-danger span { color: rgba(255, 255, 255, 0.7); font-size: 10px; line-height: 1.1; }
+
+/* Danger alarm: flashing red screen, pulsing icon, sweeping bar */
+@keyframes tg-alarm-bg { 0%, 100% { background: rgba(120, 8, 4, 0.78); } 50% { background: rgba(255, 40, 30, 0.62); } }
+@keyframes tg-alarm-pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.7); } 50% { transform: scale(1.08); box-shadow: 0 0 0 18px rgba(255, 59, 48, 0); } }
+@keyframes tg-alarm-sweep { from { background-position: 0 0; } to { background-position: 80px 0; } }
+.tg-alarm { animation: tg-alarm-bg 0.7s steps(2, jump-none) infinite; backdrop-filter: blur(3px); }
+.tg-alarm-icon { animation: tg-alarm-pulse 0.7s ease-in-out infinite; }
+.tg-alarm-bar { background: repeating-linear-gradient(45deg, #ff3b30 0 20px, #1a0505 20px 40px); background-size: 80px 100%; animation: tg-alarm-sweep 0.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .tg-alarm, .tg-alarm-icon, .tg-alarm-bar { animation: none; } .tg-alarm { background: rgba(160, 12, 6, 0.75); } }

@@ -68,6 +68,11 @@ def _short(obj, limit=5000) -> str:
 
 
 NUM_RE = re.compile(r"(?<![\w.])\d+(?:,\d+)*(?:\.\d+)?")
+# Numbers in agent text. Thousands may be grouped with commas or with a space, no-break space or thin space
+# ("8 416", "959 838.98"); a grouped number is read as one value, not as "8" and "416".
+TEXT_NUM_RE = re.compile(r"(?<![\w.])\d{1,3}(?:[ \u00a0\u202f\u2009]\d{3})+(?:\.\d+)?(?![\d,])|(?<![\w.])\d+(?:,\d+)*(?:\.\d+)?")
+# Numbers in tool results: also those glued to letters, as in "sha256" or "T18:51:47Z".
+EVIDENCE_NUM_RE = re.compile(r"\d+(?:,\d+)*(?:\.\d+)?")
 VAL = r"(-?\d+(?:\.\d+)?|null|unknown|none|n/?a)"
 IND_RE = re.compile(r"\b([FPIX])\s*(?:=|:|is)\s*" + VAL, re.I)
 SCORE_RE = re.compile(r"score[s]?(?:\s+(?:interval|range|of|is|=|:))*\s*(-?\d+(?:\.\d+)?)(?:\s*(?:[-\u2013\u2011\u2012\u2014]|to)\s*(-?\d+(?:\.\d+)?))?", re.I)
@@ -112,15 +117,17 @@ def fact_check(text: str, facts: dict[str, dict]) -> list[str]:
 def unsupported_numbers(text: str, evidence: str) -> list[str]:
     """Numbers in the agent's text that never appear in its tool results (rounding-tolerant)."""
     ev_nums = set()
-    for n in NUM_RE.findall(evidence):
+    for n in EVIDENCE_NUM_RE.findall(evidence):
         try:
-            ev_nums.add(round(float(n.replace(",", "")), 1))
+            e = float(n.replace(",", ""))
+            # The same value in the units people write: m² as km², and a 0-1 fraction as a percent.
+            ev_nums.update({round(e, 1), round(e / 1e6, 2)} | ({round(e * 100, 1)} if 0 <= e <= 1 else set()))
         except ValueError:
             pass
     bad = []
-    for n in NUM_RE.findall(text):
+    for n in TEXT_NUM_RE.findall(text):
         try:
-            v = float(n.replace(",", ""))
+            v = float(re.sub(r"[,\s\u00a0\u202f\u2009]", "", n))
         except ValueError:
             continue
         if v <= 10 and v == int(v):

@@ -23,7 +23,7 @@ export function Section({ title, sub, right, children, className = "" }: {
   title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode; className?: string;
 }) {
   return (
-    <Panel className={`p-5 ${className}`} data-a="rise">
+    <section className={`border-t border-[var(--tg-line)] pt-5 first:border-t-0 first:pt-0 ${className}`} data-a="rise">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h3 className="text-[15px] font-medium text-[var(--tg-text)]">{title}</h3>
@@ -32,7 +32,7 @@ export function Section({ title, sub, right, children, className = "" }: {
         {right}
       </div>
       {children}
-    </Panel>
+    </section>
   );
 }
 
@@ -314,16 +314,17 @@ export const TASK_STATUS: Record<string, { label: string; color: string }> = {
 };
 export const taskStatus = (s: string) => TASK_STATUS[s] ?? { label: s.replace(/_/g, " "), color: "var(--tg-muted)" };
 
-export function TasksPanel({ tasks, liveEnabled, onChange }: { tasks: Task[]; liveEnabled: boolean; onChange: () => void }) {
+export function TasksPanel({ tasks, liveEnabled, onChange, single = false }: { tasks: Task[]; liveEnabled: boolean; onChange: () => void; single?: boolean }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [manual, setManual] = useState<Record<string, string>>({});
+  const [callLang, setCallLang] = useState<"te" | "en">("te");
   const act = async (fn: () => Promise<unknown>) => {
     setMsg(null);
     try { await fn(); onChange(); } catch (e) { setMsg((e as Error).message); }
   };
   if (!tasks.length) return <Empty>No verification tasks yet.</Empty>;
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className={`grid gap-3 ${single ? "" : "lg:grid-cols-2"}`}>
       {tasks.map((t) => {
         const st = taskStatus(t.status);
         return (
@@ -334,12 +335,21 @@ export function TasksPanel({ tasks, liveEnabled, onChange }: { tasks: Task[]; li
             </div>
             <div className="mt-1 text-xs text-[var(--tg-faint)]">{plain(t.reason)} · by {t.created_by}</div>
             <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-[var(--tg-muted)]">{t.questions.map((q) => <li key={q}>{plain(q)}</li>)}</ol>
-            {(t.status === "pending_approval" || t.status === "no_response") && (
+            {(t.status === "pending_approval" || t.status === "no_response" || t.status === "call_failed") && (
               <div className="mt-4 space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] text-[var(--tg-faint)]">
+                  Call language
+                  {(["te", "en"] as const).map((l) => (
+                    <button key={l} onClick={() => setCallLang(l)}
+                      className={`h-7 rounded-lg px-2.5 text-[11px] ${callLang === l ? "bg-white text-[#111]" : "bg-black/25 text-[var(--tg-muted)] hover:text-white"}`}>
+                      {l === "te" ? "తెలుగు Telugu" : "English"}
+                    </button>
+                  ))}
+                </div>
                 <button disabled={!liveEnabled} className={btnGhost}
                   title={liveEnabled ? "" : "Live calls are off on the server (LIVE_ACTIONS_ENABLED=false)"}
-                  onClick={() => window.confirm(`Place a real phone call for ${t.zone_label} to the configured consenting number?`) &&
-                    act(() => post(`/tasks/${t.task_id}/approve`, { confirm_live_call: true }))}>
+                  onClick={() => window.confirm(`Place a real phone call in ${callLang === "te" ? "Telugu" : "English"} for ${t.zone_label} to the configured consenting number?`) &&
+                    act(() => post(`/tasks/${t.task_id}/approve`, { confirm_live_call: true, language: callLang }))}>
                   <Phone size={14} /> Approve and call
                 </button>
                 <div className="text-[11px] text-[var(--tg-faint)]">{liveEnabled ? "Calls go only to the configured consenting number." : "Live calls are off on the server. Enter the result by hand below."}</div>
@@ -347,6 +357,11 @@ export function TasksPanel({ tasks, liveEnabled, onChange }: { tasks: Task[]; li
                   placeholder="What the local contact said" className={field} />
                 <button disabled={!manual[t.task_id]?.trim()} className={btnGhost}
                   onClick={() => act(() => post(`/tasks/${t.task_id}/manual-result`, { text: manual[t.task_id] }))}>Save as evidence</button>
+              </div>
+            )}
+            {t.status === "call_failed" && (
+              <div className="mt-3 rounded-lg bg-[color-mix(in_oklab,var(--tg-red)_10%,transparent)] p-2.5 text-xs text-[var(--tg-red)]">
+                Call not placed: {plain(t.call?.error_detail ?? t.call?.message ?? "unknown error")}
               </div>
             )}
             {t.status === "calling" && (

@@ -17,3 +17,4 @@ backend/data/overlays/
 backend/data/uploads/
 *.log
 .claude/settings.local.json
+backend/data/scenarios/aoi_*/

@@ -27,8 +27,11 @@ class LLMError(RuntimeError):
     pass
 
 
-def _adapt(body: dict):
-    """reasoning_effort/include_reasoning values differ per model family on Groq."""
+def _adapt(body: dict, effort: str):
+    """reasoning_effort/include_reasoning values differ per model family on Groq.
+    The effort is set again on every attempt: a retry can move between model families, so a value set for one
+    family (qwen's "default") must not stay on the request for the next."""
+    body["reasoning_effort"] = effort
     if body["model"].startswith("qwen/"):
         body.pop("include_reasoning", None)
         body["reasoning_effort"] = "default"
@@ -80,7 +83,7 @@ def chat(messages: list[dict], tools: list[dict] | None = None, effort: str = "m
             continue
         key_i, model = ready_best[0]
         body["model"] = model
-        _adapt(body)
+        _adapt(body, effort)
         try:
             r = requests.post(URL, headers={"Authorization": f"Bearer {KEYS[key_i]}"}, json=body, timeout=180)
         except requests.RequestException as e:

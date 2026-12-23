@@ -10,7 +10,7 @@ import uuid
 from flask import Flask, Response, abort, jsonify, request, send_from_directory
 from flask_cors import CORS
 
-from . import config, llm, pipeline
+from . import alerts, aoi, config, field, llm, pipeline, timeline
 from .agents.base import safe_thread
 from .agents.copilot import copilot_answer
 from .agents.orchestrator import run_orchestrated
@@ -50,10 +50,33 @@ def scenarios():
         m = pipeline.load_manifest(sid)
         s = db.scenarios.find_one({"scenario_id": sid}, {"_id": 0, "scenario_id": 1})
         last = db.runs.find_one({"scenario_id": sid}, sort=[("created_at", -1)])
+        if m["synthetic"] or not aoi.in_region(m["bbox"]):
+            continue  # the app covers Andhra Pradesh only; synthetic and out-of-state areas stay on disk but are not listed
         out.append({"scenario_id": sid, "name": m["name"], "kind": m["kind"], "synthetic": m["synthetic"],
                     "event_date": m["event_date"], "event_summary": m["event_summary"], "bbox": m["bbox"],
                     "seeded": bool(s), "latest_run": clean(last) if last else None})
     return jsonify(out)
+
+
+@app.post("/api/aoi/check")
+def aoi_check():
+    b = request.get_json(force=True)
+    try:
+        return jsonify(aoi.check(b.get("bbox"), b.get("event_date")))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.post("/api/aoi")
+def aoi_create():
+    b = request.get_json(force=True)
+    try:
+        out = aoi.create(b.get("bbox"), b.get("event_date"), b.get("label"))
+    except ValueError as e:
+        return err(str(e))
+    if not out["reused"]:
+        safe_thread(aoi.predict, out["run_id"])
+    return jsonify(out), 202
 
 
 @app.post("/api/scenarios/<sid>/seed")
@@ -163,7 +186,14 @@ def cancel(rid):
 
 @app.get("/api/runs/<rid>/rankings")
 def rankings(rid):
-    return jsonify([clean(r) for r in db.rankings.find({"run_id": rid}, {"evidence": 0}).sort("overall_rank", 1)])
+    out = []
+    for r in db.rankings.find({"run_id": rid}).sort("overall_rank", 1):
+        ev = r.pop("evidence", None) or {}
+        hz, ex = ev.get("hazard") or {}, ev.get("exposure") or {}
+        r["new_water_m2"] = hz.get("new_water_m2")
+        r["pop_exposed_est"] = ex.get("pop_exposed_est")
+        out.append(clean(r))
+    return jsonify(out)
 
 
 @app.get("/api/runs/<rid>/zones/<zid>")
@@ -188,6 +218,70 @@ def compare(rid):
 @app.get("/api/runs/<rid>/brief")
 def brief(rid):
     return jsonify([clean(b) for b in db.briefs.find({"run_id": rid})])
+
+
+@app.get("/api/runs/<rid>/timeline")
+def get_timeline(rid):
+    return jsonify(timeline.info(rid))
+
+
+@app.post("/api/runs/<rid>/timeline")
+def start_timeline(rid):
+    try:
+        t = timeline.start(rid)
+    except ValueError as e:
+        return err(str(e))
+    if t.pop("started", False):
+        safe_thread(timeline.build, rid)
+    return jsonify(t), 202
+
+
+@app.get("/api/scenarios/<sid>/alerts")
+def scenario_alerts(sid):
+    return jsonify(alerts.active(sid))
+
+
+@app.post("/api/alerts/<aid>/ack")
+def ack_alert(aid):
+    try:
+        return jsonify(alerts.acknowledge(aid, (request.get_json(silent=True) or {}).get("actor") or "operator"))
+    except ValueError as e:
+        return err(str(e), 404)
+
+
+@app.post("/api/runs/<rid>/field-brief")
+def field_brief(rid):
+    try:
+        return jsonify(field.field_brief(rid, (request.get_json(silent=True) or {}).get("language") or "te-IN"))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.post("/api/runs/<rid>/call-plan")
+def call_plan(rid):
+    try:
+        return jsonify(field.plan_calls(rid))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.get("/api/scenarios/<sid>/dry-control")
+def dry_control(sid):
+    try:
+        return jsonify(field.control_info(sid))
+    except ValueError as e:
+        return err(str(e), 404)
+
+
+@app.post("/api/scenarios/<sid>/dry-control")
+def start_dry_control(sid):
+    try:
+        out = field.start_control(sid, (request.get_json(silent=True) or {}).get("date"))
+    except ValueError as e:
+        return err(str(e))
+    if not out.get("reused"):
+        safe_thread(aoi.predict, out["run_id"])
+    return jsonify(out), 202
 
 
 @app.post("/api/scenarios/<sid>/reference-ranks")
@@ -241,7 +335,7 @@ def approve_task(tid):
     """Operator approval. Places a real call only if LIVE_ACTIONS_ENABLED=true and confirm_live_call is true."""
     b = request.get_json(force=True)
     t = db.tasks.find_one({"task_id": tid})
-    if not t or t["status"] not in ("pending_approval", "no_response"):
+    if not t or t["status"] not in ("pending_approval", "no_response", "call_failed"):
         return err("task not pending approval")
     actor = b.get("actor") or "operator"
     if not b.get("confirm_live_call"):
@@ -251,12 +345,25 @@ def approve_task(tid):
     to = config.env("CALL_TO_NUMBER")
     zone_doc = db.zones.find_one({"scenario_id": t["scenario_id"], "zone_id": t["zone_id"]}) or {}
     locality = (zone_doc.get("localities") or [t["zone_label"]])[0]
-    dyn = {"greeting": f"Namaste, this is the TerraGuard flood desk checking conditions near {locality}.",
-           "zone": t["zone_label"], "locality": locality, "questions": " | ".join(t["questions"])}
-    res = voice.place_call(to, dyn, language=b.get("language"))
+    lang = "te" if (b.get("language") or "te") in ("te", "te-IN") else "en"
+    # The agent's first message is "{{greeting}}", so the whole opening is sent here, already in the call language.
+    # Only the language is overridden per call (Telugu is an extra language on the agent); first_message is not.
+    greeting = (f"Namaste, this is the TerraGuard flood desk checking conditions near {locality}. "
+                "Do you have two minutes to answer a few short questions about the water situation there?")
+    questions = list(t["questions"])
+    if lang == "te":
+        try:
+            greeting = translate.translate(greeting, "te-IN").strip()
+            questions = [translate.translate(q, "te-IN").strip() for q in questions]
+        except Exception as e:  # noqa: BLE001
+            return err(f"Telugu translation failed, no call placed: {e}", 502)
+    dyn = {"greeting": greeting, "preferred_language": "Telugu" if lang == "te" else "English",
+           "zone": t["zone_label"], "locality": locality, "questions": " | ".join(questions)}
+    res = voice.place_call(to, dyn, language=lang)
     status = "calling" if res.get("success") else "call_failed"
     db.tasks.update_one({"_id": t["_id"]}, {"$set": {"status": status, "approved_by": actor, "approved_at": now(),
-                                                     "call": {k: res.get(k) for k in ("success", "message", "conversation_id", "callSid", "http_status", "agent_id")}}})
+                                                     "call": {k: res.get(k) for k in ("success", "message", "conversation_id", "callSid", "http_status", "agent_id", "account", "primary_error")}
+                                                     | {"language": lang, "error_detail": None if res.get("success") else str(res.get("detail") or res.get("raw") or res.get("message"))[:400]}}})
     audit(t["scenario_id"], "verification_call_approved", actor, {"task_id": tid, "result": status})
     return jsonify(clean(db.tasks.find_one({"_id": t["_id"]})))
 
@@ -266,13 +373,17 @@ def _ingest_task_result(t, text: str, source_kind: str):
     src = f"VERIFY-{t['task_id']}"
     header = f"Verification result for {t['zone_label']} (zone {t['zone_id']}). Locality context: {t['zone_label']}.\n"
     rep = pipeline.add_report_text(sid, header + text, src, kind=source_kind)
-    out = pipeline.extract_report(sid, rep["report_id"])
+    try:
+        out = pipeline.extract_report(sid, rep["report_id"])
+    except Exception as e:  # noqa: BLE001  extraction failing must not hide a danger report
+        out = {"claims": [], "error": str(e)[:300]}
     for c in db.claims.find({"report_id": rep["report_id"]}):
         if c.get("zone_id") is None:  # the call was about this zone; record the operator-known location
             db.claims.update_one({"_id": c["_id"]}, {"$set": {"zone_id": t["zone_id"], "geolocation.status": "task_zone"}})
     db.claims.update_many({"report_id": rep["report_id"]}, {"$set": {"verification_status": "verification_call"}})
     db.tasks.update_one({"_id": t["_id"]}, {"$set": {"status": "result_received", "result_report_id": rep["report_id"],
                                                      "result_text": text, "closed_at": now()}})
+    out["alert"] = alerts.check(t, text, out.get("claims") or [])
     return out
 
 
@@ -281,9 +392,12 @@ def poll_task(tid):
     t = db.tasks.find_one({"task_id": tid})
     if not t or not (t.get("call") or {}).get("conversation_id"):
         return err("task has no call")
-    conv = voice.get_conversation(t["call"]["conversation_id"])
+    conv = voice.get_conversation(t["call"]["conversation_id"], t["call"].get("account") or "primary")
     db.tasks.update_one({"_id": t["_id"]}, {"$set": {"call.conversation": conv}})
     if conv["status"] in ("done", "failed") and t["status"] == "calling":
+        # Claim the task atomically so two checks arriving together cannot save the same answer twice.
+        if not db.tasks.find_one_and_update({"_id": t["_id"], "status": "calling"}, {"$set": {"status": "reading_result"}}):
+            return jsonify(clean(db.tasks.find_one({"_id": t["_id"]})))
         contact_spoke = any(m["role"] == "user" and (m["message"] or "").strip() for m in conv["transcript"])
         if conv["status"] == "done" and contact_spoke:
             _ingest_task_result(t, voice.transcript_text(conv), "voice_call")

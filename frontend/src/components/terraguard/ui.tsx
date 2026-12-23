@@ -174,11 +174,28 @@ export function useEntrance(scope: React.RefObject<HTMLElement | null>, ready: b
     const mm = gsap.matchMedia();
     mm.add("(prefers-reduced-motion: no-preference)", () => {
       const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
-      tl.from("[data-a='frame']", { opacity: 0, scale: 0.985, filter: "blur(10px)", duration: 0.7 })
-        .from("[data-a='rise']", { opacity: 0, y: 14, filter: "blur(8px)", duration: 0.6, stagger: 0.06 }, "-=0.35")
-        .from("[data-a='map']", { opacity: 0.2, filter: "blur(16px)", duration: 1.1 }, "<")
+      tl.from("[data-a='frame']", { opacity: 0, scale: 0.985, filter: "blur(10px)", duration: 0.7, clearProps: "filter,transform,opacity" })
+        .from("[data-a='rise']", { opacity: 0, y: 14, filter: "blur(8px)", duration: 0.6, stagger: 0.06, clearProps: "filter,transform,opacity" }, "-=0.35")
+        .from("[data-a='map']", { opacity: 0.2, filter: "blur(16px)", duration: 1.1, clearProps: "filter,opacity" }, "<")
         .from("[data-a='bar']", { scaleY: 0, transformOrigin: "50% 100%", duration: 0.6, stagger: 0.008 }, "-=0.8")
         .from("[data-a='grow']", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.8 }, "<");
     });
   }, { scope, dependencies: [ready] });
+}
+
+/**
+ * Danger level of a zone for the red / yellow / green view: the midpoint of its priority score (0 to 100).
+ * Fixed bands so colours mean the same in every area: red 50 and above, yellow 30 to 49, green below 30.
+ */
+export const DANGER = {
+  red: { color: "#ef4b3f", label: "High danger", min: 50 },
+  yellow: { color: "#e9c23d", label: "Moderate", min: 30 },
+  green: { color: "#3ecf8e", label: "Low", min: 0 },
+} as const;
+export type DangerLevel = keyof typeof DANGER;
+
+export function danger(r: { score_low: number; score_high: number }): { pct: number; level: DangerLevel; color: string; label: string } {
+  const pct = Math.round((r.score_low + r.score_high) / 2);
+  const level: DangerLevel = pct >= DANGER.red.min ? "red" : pct >= DANGER.yellow.min ? "yellow" : "green";
+  return { pct, level, color: DANGER[level].color, label: DANGER[level].label };
 }

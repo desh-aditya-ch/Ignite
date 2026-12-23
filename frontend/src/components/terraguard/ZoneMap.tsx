@@ -7,7 +7,9 @@ import { CircleMarker, GeoJSON, ImageOverlay, LayerGroup, MapContainer, Marker, 
 
 import { API, type Claim, type Overlay, type Ranking } from "@/lib/api";
 
-export type MapLayer = "heat" | "water" | "pre" | "post" | "zones" | "health" | "claims";
+import { danger } from "./ui";
+
+export type MapLayer = "danger" | "heat" | "water" | "pre" | "post" | "zones" | "health" | "claims";
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
 const STOPS: [number, [number, number, number]][] = [
@@ -149,6 +151,26 @@ export default function ZoneMap({
       <Pane name="labels" style={{ zIndex: 450, pointerEvents: "none" }}>
         <TileLayer url={`${ESRI}/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`} maxZoom={16} pane="labels" />
       </Pane>
+      {layers.has("danger") && rankings.length > 0 && (
+        <GeoJSON key={"d" + zoneKey} data={zones} interactive={false}
+          style={(f) => {
+            const r = byZone[f?.properties?.zone_id];
+            const c = r ? danger(r).color : "#646b73";
+            return { color: c, weight: 1.6, opacity: 0.9, fillColor: c, fillOpacity: f?.properties?.zone_id === selected ? 0.34 : 0.22 };
+          }} />
+      )}
+      {layers.has("danger") && rankings.length > 0 && zones.features.length <= 9 && zones.features.map((f) => {
+        const r = byZone[f.properties!.zone_id];
+        if (!r) return null;
+        const d = danger(r);
+        const [lon, lat] = centroid(f);
+        const icon = L.divIcon({
+          className: "", iconSize: [64, 40], iconAnchor: [32, 20],
+          html: `<div class="tg-danger" style="--c:${d.color}"><b>${d.pct}%</b><span>${f.properties!.zone_id}</span></div>`,
+        });
+        return <Marker key={"lbl" + f.properties!.zone_id} position={[lat, lon]} icon={icon}
+          eventHandlers={{ click: () => onSelect(f.properties!.zone_id) }} />;
+      })}
       {layers.has("zones") && (
         <GeoJSON key={zoneKey} data={zones}
           style={(f) => {

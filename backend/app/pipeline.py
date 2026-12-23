@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import uuid
 
 import numpy as np
@@ -33,7 +34,16 @@ def _bbox_poly(b):
     return {"type": "Polygon", "coordinates": [[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]]]}
 
 
+_SEED_LOCK = threading.Lock()
+
+
 def seed_scenario(sid: str, force: bool = False) -> dict:
+    # The console and a prediction thread can seed the same new area at once; serialise so zones are written once.
+    with _SEED_LOCK:
+        return _seed_scenario(sid, force)
+
+
+def _seed_scenario(sid: str, force: bool = False) -> dict:
     existing = db.scenarios.find_one({"scenario_id": sid})
     if existing and not force:
         return clean(existing)

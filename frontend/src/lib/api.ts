@@ -53,6 +53,7 @@ export type Run = {
   error?: string;
   parent_run_id?: string | null;
   has_rankings?: boolean;
+  progress?: { step: number; of?: number; label: string };
   usage?: Record<string, { input: number; output: number; calls: number }>;
   hazard?: {
     sensor?: string;
@@ -89,6 +90,8 @@ export type Ranking = {
   queue_rank: number;
   overall_rank: number;
   weight_version: string;
+  new_water_m2?: number | null;
+  pop_exposed_est?: number | null;
 };
 
 export type ClaimBrief = {
@@ -153,6 +156,8 @@ export type Task = {
     success?: boolean;
     message?: string;
     conversation_id?: string;
+    language?: string;
+    error_detail?: string | null;
     conversation?: { status: string; transcript: { role: string; message: string }[] };
   };
   result_text?: string;
@@ -174,3 +179,13 @@ export type Evaluation = {
 
 export type Brief = { language: string; text: string; translated_by?: string; created_at: string };
 export type Health = { mongo: boolean; model: string; provider: string; live_actions_enabled: boolean };
+
+export type RadarPair = {
+  pre_scene: string; post_scene: string; pre_datetime: string; post_datetime: string;
+  relative_orbit: number; orbit_state: string; days_before: number; days_after: number; scenes_found: number;
+};
+export type AoiCheck = {
+  bbox: [number, number, number, number]; event_date: string; width_km: number; height_km: number;
+  area_km2: number; zones: number; zone_grid: { cols: number; rows: number }; pair: RadarPair;
+};
+export type AoiCreated = { scenario_id: string; run_id: string; check: AoiCheck; reused: boolean };
