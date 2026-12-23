@@ -108,17 +108,19 @@ function ConsoleInner() {
   }, [loadScenario, refresh]);
   // Watch for danger alerts, and check any call in progress so its answer is read as soon as it ends.
   useEffect(() => primeAudio(), []);
-  const calling = tasks.filter((t) => t.status === "calling").map((t) => t.task_id).join(",");
+  // The backend watches live calls itself and raises the alarm the moment a call ends;
+  // while a call is live the page checks every second so the siren starts within about a second of that.
+  const calling = tasks.some((t) => t.status === "calling" || t.status === "reading_result");
   useEffect(() => {
     let stop = false;
     const tick = async () => {
       try {
-        if (calling) { await Promise.all(calling.split(",").map((id) => post(`/tasks/${id}/poll`).catch(() => null))); refresh(); }
         const a = await api<Alert[]>(`/scenarios/${sid}/alerts`);
         if (!stop) setAlerts(a);
+        if (calling) refresh();
       } catch { /* next tick */ }
     };
-    const t = setInterval(tick, calling ? 5000 : 4000);
+    const t = setInterval(tick, calling ? 1000 : 3000);
     const first = setTimeout(tick, 0);
     return () => { stop = true; clearInterval(t); clearTimeout(first); };
   }, [sid, calling, refresh]);

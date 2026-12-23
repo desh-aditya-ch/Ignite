@@ -335,7 +335,7 @@ export function TasksPanel({ tasks, liveEnabled, onChange, single = false }: { t
             </div>
             <div className="mt-1 text-xs text-[var(--tg-faint)]">{plain(t.reason)} · by {t.created_by}</div>
             <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-[var(--tg-muted)]">{t.questions.map((q) => <li key={q}>{plain(q)}</li>)}</ol>
-            {(t.status === "pending_approval" || t.status === "no_response" || t.status === "call_failed") && (
+            {(t.status === "pending_approval" || t.status === "no_response" || t.status === "call_failed" || t.status === "result_received") && (
               <div className="mt-4 space-y-2">
                 <div className="flex items-center gap-1.5 text-[11px] text-[var(--tg-faint)]">
                   Call language
@@ -350,13 +350,15 @@ export function TasksPanel({ tasks, liveEnabled, onChange, single = false }: { t
                   title={liveEnabled ? "" : "Live calls are off on the server (LIVE_ACTIONS_ENABLED=false)"}
                   onClick={() => window.confirm(`Place a real phone call in ${callLang === "te" ? "Telugu" : "English"} for ${t.zone_label} to the configured consenting number?`) &&
                     act(() => post(`/tasks/${t.task_id}/approve`, { confirm_live_call: true, language: callLang }))}>
-                  <Phone size={14} /> Approve and call
+                  <Phone size={14} /> {t.status === "result_received" ? "Call again" : "Approve and call"}
                 </button>
                 <div className="text-[11px] text-[var(--tg-faint)]">{liveEnabled ? "Calls go only to the configured consenting number." : "Live calls are off on the server. Enter the result by hand below."}</div>
+                {t.status !== "result_received" && <>
                 <textarea rows={2} value={manual[t.task_id] ?? ""} onChange={(e) => setManual({ ...manual, [t.task_id]: e.target.value })}
                   placeholder="What the local contact said" className={field} />
                 <button disabled={!manual[t.task_id]?.trim()} className={btnGhost}
                   onClick={() => act(() => post(`/tasks/${t.task_id}/manual-result`, { text: manual[t.task_id] }))}>Save as evidence</button>
+                </>}
               </div>
             )}
             {t.status === "call_failed" && (

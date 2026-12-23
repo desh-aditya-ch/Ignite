@@ -335,8 +335,8 @@ def approve_task(tid):
     """Operator approval. Places a real call only if LIVE_ACTIONS_ENABLED=true and confirm_live_call is true."""
     b = request.get_json(force=True)
     t = db.tasks.find_one({"task_id": tid})
-    if not t or t["status"] not in ("pending_approval", "no_response", "call_failed"):
-        return err("task not pending approval")
+    if not t or t["status"] not in ("pending_approval", "no_response", "call_failed", "result_received"):
+        return err("this task cannot be called right now" + (" (a call is in progress)" if t and t["status"] in ("calling", "reading_result") else ""))
     actor = b.get("actor") or "operator"
     if not b.get("confirm_live_call"):
         return err("confirm_live_call must be true")
@@ -359,6 +359,12 @@ def approve_task(tid):
             return err(f"Telugu translation failed, no call placed: {e}", 502)
     dyn = {"greeting": greeting, "preferred_language": "Telugu" if lang == "te" else "English",
            "zone": t["zone_label"], "locality": locality, "questions": " | ".join(questions)}
+    if t.get("call") or t.get("result_text"):
+        # Calling again: the previous call moves to the task's history so the card shows only the new call.
+        # Its claims and any alarm it raised stay in the database as evidence.
+        prev = {k: t.get(k) for k in ("call", "result_text", "result_report_id", "approved_at", "closed_at", "status")}
+        db.tasks.update_one({"_id": t["_id"]}, {"$push": {"call_history": prev},
+                                                "$unset": {"call": "", "result_text": "", "result_report_id": "", "closed_at": ""}})
     res = voice.place_call(to, dyn, language=lang)
     status = "calling" if res.get("success") else "call_failed"
     db.tasks.update_one({"_id": t["_id"]}, {"$set": {"status": status, "approved_by": actor, "approved_at": now(),
@@ -368,7 +374,7 @@ def approve_task(tid):
     return jsonify(clean(db.tasks.find_one({"_id": t["_id"]})))
 
 
-def _ingest_task_result(t, text: str, source_kind: str):
+def _ingest_task_result(t, text: str, source_kind: str, call_id: str | None = None):
     sid = t["scenario_id"]
     src = f"VERIFY-{t['task_id']}"
     header = f"Verification result for {t['zone_label']} (zone {t['zone_id']}). Locality context: {t['zone_label']}.\n"
@@ -383,8 +389,69 @@ def _ingest_task_result(t, text: str, source_kind: str):
     db.claims.update_many({"report_id": rep["report_id"]}, {"$set": {"verification_status": "verification_call"}})
     db.tasks.update_one({"_id": t["_id"]}, {"$set": {"status": "result_received", "result_report_id": rep["report_id"],
                                                      "result_text": text, "closed_at": now()}})
-    out["alert"] = alerts.check(t, text, out.get("claims") or [])
+    out["alert"] = alerts.check(t, text, out.get("claims") or [], call_id=call_id)
     return out
+
+
+CALL_LIVE = ("initiated", "in-progress")
+
+
+def _advance_call(t):
+    """Read a placed call from ElevenLabs. The moment it ends, run the instant danger check on the
+    transcript (so the alarm sounds within seconds of hang-up), then the slower AI reading."""
+    conv = voice.get_conversation(t["call"]["conversation_id"], t["call"].get("account") or "primary")
+    db.tasks.update_one({"_id": t["_id"]}, {"$set": {"call.conversation": conv}})
+    if conv["status"] in CALL_LIVE or t["status"] != "calling":
+        return
+    # Claim the task atomically so the watcher and a page check arriving together cannot save the same answer twice.
+    if not db.tasks.find_one_and_update({"_id": t["_id"], "status": "calling"}, {"$set": {"status": "reading_result"}}):
+        return
+    contact_spoke = any(m["role"] == "user" and (m["message"] or "").strip() for m in conv["transcript"])
+    if conv["status"] != "failed" and contact_spoke:
+        text = voice.transcript_text(conv)
+        cid = t["call"]["conversation_id"]
+        alerts.check(t, text, [], call_id=cid)  # instant word and answer checks, no AI wait
+        db.tasks.update_one({"_id": t["_id"]}, {"$set": {"call.ended_at": now()}})
+        _ingest_task_result(t, text, "voice_call", call_id=cid)
+    else:  # unanswered, hung up, or only the agent spoke: no evidence; operator may retry or enter a manual result
+        db.tasks.update_one({"_id": t["_id"]}, {"$set": {"status": "no_response"}})
+        audit(t["scenario_id"], "verification_call_no_response", "system", {"task_id": t["task_id"], "call_status": conv["status"]})
+
+
+_watching: set = set()
+_watch_lock = threading.Lock()
+
+
+def _watch_one(tid):
+    try:
+        t = db.tasks.find_one({"task_id": tid})
+        if t and t["status"] == "calling":
+            _advance_call(t)
+    except Exception as e:  # noqa: BLE001  a network blip must not stop the watcher; it retries next second
+        print(f"[call watcher] {tid}: {e}", flush=True)
+    finally:
+        with _watch_lock:
+            _watching.discard(tid)
+
+
+def _call_watcher():
+    """Checks every live call once a second, whether or not anyone has the page open."""
+    import time
+    while True:
+        try:
+            for t in db.tasks.find({"status": "calling", "call.conversation_id": {"$exists": True}}, {"task_id": 1}):
+                with _watch_lock:
+                    if t["task_id"] in _watching:
+                        continue
+                    _watching.add(t["task_id"])
+                threading.Thread(target=_watch_one, args=(t["task_id"],), daemon=True).start()
+        except Exception as e:  # noqa: BLE001
+            print(f"[call watcher] {e}", flush=True)
+        time.sleep(1)
+
+
+def start_call_watcher():
+    threading.Thread(target=_call_watcher, daemon=True, name="call-watcher").start()
 
 
 @app.post("/api/tasks/<tid>/poll")
@@ -392,18 +459,7 @@ def poll_task(tid):
     t = db.tasks.find_one({"task_id": tid})
     if not t or not (t.get("call") or {}).get("conversation_id"):
         return err("task has no call")
-    conv = voice.get_conversation(t["call"]["conversation_id"], t["call"].get("account") or "primary")
-    db.tasks.update_one({"_id": t["_id"]}, {"$set": {"call.conversation": conv}})
-    if conv["status"] in ("done", "failed") and t["status"] == "calling":
-        # Claim the task atomically so two checks arriving together cannot save the same answer twice.
-        if not db.tasks.find_one_and_update({"_id": t["_id"], "status": "calling"}, {"$set": {"status": "reading_result"}}):
-            return jsonify(clean(db.tasks.find_one({"_id": t["_id"]})))
-        contact_spoke = any(m["role"] == "user" and (m["message"] or "").strip() for m in conv["transcript"])
-        if conv["status"] == "done" and contact_spoke:
-            _ingest_task_result(t, voice.transcript_text(conv), "voice_call")
-        else:  # unanswered, hung up, or only the agent spoke: no evidence; operator may retry or enter a manual result
-            db.tasks.update_one({"_id": t["_id"]}, {"$set": {"status": "no_response"}})
-            audit(t["scenario_id"], "verification_call_no_response", "system", {"task_id": tid, "call_status": conv["status"]})
+    _advance_call(t)
     return jsonify(clean(db.tasks.find_one({"_id": t["_id"]})))
 
 
@@ -454,4 +510,5 @@ def whatsapp(rid):
 
 
 if __name__ == "__main__":
+    start_call_watcher()
     app.run(host="127.0.0.1", port=int(config.env("PORT") or 5000), debug=False, threaded=True)
